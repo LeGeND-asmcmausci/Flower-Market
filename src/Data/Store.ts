@@ -279,9 +279,9 @@ export async function initCloudSync(): Promise<void> {
       return;
     }
 
-    // 4) Bulut bo'sh yoki tuzilishi taniqsiz → mavjud katalogni yuklaymiz
+    // Never overwrite an unknown remote format during startup.
     if (products.length === 0) applyProducts(SEED_PRODUCTS);
-    await syncToCloud();
+    setCloudStatus("error");
   } catch (err) {
     // Kafolat: hech qachon "syncing" holatida qolib ketmaymiz
     console.warn("[Store] initCloudSync xato — lokal katalog ishlatiladi:", err);

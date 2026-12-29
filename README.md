@@ -1,56 +1,25 @@
-# GULLAR — Flower Market
+# GULLAR · Flower Market
 
-React + Vite + Tailwind v4 do'koni (Telegram Mini App va Vercel uchun).
+An Uzbek-language flower storefront for the web and Telegram Mini Apps.
+Browse bouquets by category and colour, then manage the selection from a separate catalogue editor.
 
-## Admin panel
+**Stack** · React, TypeScript, Tailwind CSS, Vite, Vercel Functions and JSONBin.
 
-- Manzil: **`/admin`** (masalan `https://flower-market-olive.vercel.app/admin`).
-- Saytda hech qanday havola yo'q — faqat to'g'ridan-to'g'ri link orqali ochiladi.
-- Login: `admin` · Parol: `gullar-admin-2026`
-  (`src/Pages/Admin.tsx` dagi `ADMIN_LOGIN` / `ADMIN_PASSWORD` orqali o'zgartiriladi.)
-- U yerda guldastalarni **qo'shish, tahrirlash, o'chirish** va asl katalogni tiklash mumkin.
-- Sahifani yangilasangiz ham `/admin` ochilib turadi (`vercel.json` rewrite + URL sync).
+## Local development
 
-### Bulut sinxronizatsiyasi (muhim!)
+Run npm ci and npm run dev for the storefront with local data.
+Run node --test for isolated API tests and npm run build for a production bundle.
+Use a Vercel preview with a separate test bin for integration testing.
 
-Admin panel katalogni **JSONBin.io** bulutiga saqlaydi — shu tufayli o'zgarishlar
-saytga kirgan **hamma tashrif buyuruvchiga** ko'rinadi (faqat sizning brauzeringizda emas).
+## Deployment
 
-Bir marta sozlash (~3 daqiqa):
+The storefront falls back to its cached or built-in catalogue without server configuration.
+The editor at /admin requires the server API. No default credential exists.
 
-1. https://jsonbin.io saytida bepul akkaunt oching → **API Keys** → `X-Master-Key` ni nusxalang.
-2. Yangi **bin** yarating (mazmuni muhim emas) va bin URL'idan id sini nusxalang.
-3. Vercel → Project → **Settings → Environment Variables** bo'limiga ikkita o'zgaruvchi qo'shing:
-   - `VITE_JSONBIN_KEY` = X-Master-Key
-   - `VITE_JSONBIN_BIN` = bin id
-4. **Redeploy** qiling. Lokal uchun esa xuddi shu kalitlarni `my-app/.env.local` fayliga yozing.
+1. Revoke any previously exposed JSONBin master key and review the catalogue before enabling writes.
+2. Create a private, catalogue-only bin containing a products array. Use a restricted JSONBin access key with read and update permissions.
+3. Set JSONBIN_BIN (bin ID), JSONBIN_KEY (access key) and ADMIN_TOKEN (32 random bytes encoded as 64 lowercase hex characters) in the server environment. Never use a VITE_ prefix for secrets.
+4. Redeploy. Sign in with username admin and the token from your password manager. Reloading clears the in-memory token. Rotate the token and redeploy to invalidate it.
+5. Verify changes in a separate browser. Only the synced status confirms remote persistence.
 
-Bin bo'sh bo'lsa, ilova birinchi ishga tushganda mavjud katalogni avtomatik yuklaydi.
-Admin paneldagi holat chipi: `Bulutga saqlandi` / `Sinxronlanmoqda…` / `Bulutga ulanmadi` /
-`Faqat shu brauzerda` (sozlanmagan).
-
-> Katalog bin'da `{ "products": [...] }` ko'rinishida saqlanadi. Xohlasangiz, bin'ga
-> to'g'ridan-to'g'ri productlar massivini ham qo'ysangiz bo'ladi — ilova ikkala formatni ham o'qiydi.
-
-### Login/parolni o'zgartirish
-
-`src/Pages/Admin.tsx` faylida:
-
-```ts
-const ADMIN_LOGIN = "admin";
-const ADMIN_PASSWORD = "gullar-admin-2026";
-```
-
-### Xavfsizlik eslatmasi
-
-Login/parol frontenda saqlanadi (statik Vercel sayt uchun oddiy yechim). Foydalanuvchilar
-`/admin` linkini bilmagan bo'lsa, panelga chiqa olmaydi. Ammo bu bank-darajasi himoya emas —
-maxfiy ma'lumotlar saqlanadigan loyihalarda haqiqiy backend auth kerak bo'ladi.
-
-## Ishga tushirish
-
-```bash
-npm install
-npm run dev     # lokal development
-npm run build   # production build (dist/)
-```
+GET /api/catalog returns public products. POST validates access. PUT replaces the catalogue and requires bearer authentication on every request. Use only over HTTPS.

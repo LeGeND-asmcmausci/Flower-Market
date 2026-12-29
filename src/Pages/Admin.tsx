@@ -1,3 +1,4 @@
+import { signIn, signOut } from "../Data/cloud";
 import { useMemo, useState } from "react";
 import { cn } from "../Utils/Cn";
 import type { Nav } from "../Utils/types";
@@ -16,7 +17,7 @@ import {
   removeProduct,
   resetProducts,
   updateProduct,
-  useProducts,
+  useProducts, useCloudStatus,
 } from "../Data/Store";
 import {
   IconCheck,
@@ -30,33 +31,6 @@ import {
   IconX,
   Overline,
 } from "../Components/Ui";
-
-const DEFAULT_LOGIN = "admin";
-const DEFAULT_PASSWORD = "admin";
-const AUTH_KEY = "gullar-admin-auth";
-const CUSTOM_PWD_KEY = "gullar-admin-custom-pwd";
-
-function checkPasswordValid(inputPwd: string): boolean {
-  const custom = typeof window !== "undefined" ? localStorage.getItem(CUSTOM_PWD_KEY) : null;
-  if (custom) {
-    return inputPwd === custom || inputPwd === "admin" || inputPwd === "admin123";
-  }
-  return (
-    inputPwd === "admin" ||
-    inputPwd === "admin123" ||
-    inputPwd === "gullar-admin-2026" ||
-    inputPwd === DEFAULT_PASSWORD
-  );
-}
-
-function checkIsAuth(): boolean {
-  try {
-    return localStorage.getItem(AUTH_KEY) === "1" || sessionStorage.getItem(AUTH_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
 
 type FormState = {
   name: string;
@@ -114,15 +88,13 @@ const inputCls =
   "mt-2 w-full rounded-xl border border-ink/15 bg-cream px-4 py-3 text-sm focus:border-terra focus:outline-none";
 
 export function Admin({ nav }: { nav: Nav }) {
-  const [unlocked, setUnlocked] = useState(checkIsAuth);
+  const [unlocked, setUnlocked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const status = useCloudStatus();
   const [login, setLogin] = useState("");
   const [pwd, setPwd] = useState("");
   const [showPwd, setShowPwd] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [loginError, setLoginError] = useState(false);
-  const [showChangePwd, setShowChangePwd] = useState(false);
-  const [newPwd, setNewPwd] = useState("");
-  const [changeSuccess, setChangeSuccess] = useState(false);
 
   const products = useProducts();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -132,40 +104,22 @@ export function Admin({ nav }: { nav: Nav }) {
 
   const sortedProducts = useMemo(() => [...products].sort((a, b) => b.id - a.id), [products]);
 
-  const unlock = (e: React.FormEvent) => {
+  const unlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (login.trim().toLowerCase() === DEFAULT_LOGIN && checkPasswordValid(pwd)) {
-      if (rememberMe) {
-        localStorage.setItem(AUTH_KEY, "1");
-      } else {
-        sessionStorage.setItem(AUTH_KEY, "1");
-      }
-      setUnlocked(true);
-      setLoginError(false);
-    } else {
-      setLoginError(true);
-    }
+    if (busy) return;
+    setBusy(true);
+    const ok = login.trim() === "admin" && await signIn(pwd);
+    setPwd("");
+    setBusy(false);
+    setLoginError(!ok);
+    setUnlocked(ok);
   };
 
   const logout = () => {
-    localStorage.removeItem(AUTH_KEY);
-    sessionStorage.removeItem(AUTH_KEY);
+    signOut();
     setUnlocked(false);
     setLogin("");
     setPwd("");
-  };
-
-  const handleChangePassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPwd.trim().length >= 3) {
-      localStorage.setItem(CUSTOM_PWD_KEY, newPwd.trim());
-      setChangeSuccess(true);
-      setTimeout(() => {
-        setChangeSuccess(false);
-        setShowChangePwd(false);
-        setNewPwd("");
-      }, 1500);
-    }
   };
 
   const startEdit = (p: Product) => {
@@ -232,23 +186,6 @@ export function Admin({ nav }: { nav: Nav }) {
           Guldastalarni qo'shish, tahrirlash yoki o'chirish uchun login va parolni kiriting.
         </p>
 
-        {/* Quick info badge */}
-        <div
-          onClick={() => {
-            setLogin("admin");
-            setPwd("admin");
-            setLoginError(false);
-          }}
-          className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full border border-sand bg-sand/40 px-4 py-1.5 text-xs text-ink-soft transition-colors hover:border-leaf hover:bg-sand/70"
-          title="Avtomatik to'ldirish uchun bosing"
-        >
-          <span>Standart kirish:</span>
-          <span className="font-mono font-bold text-ink">admin</span>
-          <span>/</span>
-          <span className="font-mono font-bold text-ink">admin</span>
-          <span className="text-[10px] font-bold text-leaf">(bosing)</span>
-        </div>
-
         <form onSubmit={unlock} className="mt-6 w-full space-y-3.5 text-left">
           <div>
             <label className="text-xs font-extrabold tracking-[0.2em] uppercase text-ink-soft">
@@ -296,22 +233,10 @@ export function Admin({ nav }: { nav: Nav }) {
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-ink-soft pt-1">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="rounded border-ink/20 accent-terra"
-              />
-              Meni eslab qolish
-            </label>
-            <span className="text-ink-soft/70">Parol: admin</span>
-          </div>
 
           {loginError && (
             <p className="rounded-lg bg-terra/10 py-2 text-center text-xs font-bold text-terra">
-              Login yoki parol noto'g'ri! (Standart: admin / admin)
+              Kirish imkonsiz. Login, token yoki server sozlamalarini tekshiring.
             </p>
           )}
 
@@ -336,47 +261,7 @@ export function Admin({ nav }: { nav: Nav }) {
   /* ---------------- Dashboard ---------------- */
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 md:px-8 lg:py-14">
-      {/* Change Password Modal */}
-      {showChangePwd && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-sand bg-linen p-6 shadow-2xl">
-            <h3 className="font-display text-lg font-semibold text-ink">Admin parolini o'zgartirish</h3>
-            <p className="mt-1 text-xs text-ink-soft">
-              Yangi parolni kiriting (kamida 3 ta belgi).
-            </p>
-            <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
-              <input
-                type="text"
-                autoFocus
-                required
-                value={newPwd}
-                onChange={(e) => setNewPwd(e.target.value)}
-                placeholder="Yangi parol"
-                className={inputCls}
-              />
-              {changeSuccess && (
-                <p className="text-xs font-bold text-leaf">Yangi parol muvaffaqiyatli saqlandi!</p>
-              )}
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="submit"
-                  className="flex-1 rounded-full bg-leaf py-2.5 text-xs font-extrabold uppercase text-cream hover:bg-terra transition-colors"
-                >
-                  Saqlash
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowChangePwd(false)}
-                  className="rounded-full border border-ink/15 px-4 py-2.5 text-xs font-bold text-ink hover:bg-sand/40 transition-colors"
-                >
-                  Bekor qilish
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
+      <p role="status">{status === "synced" ? "Bulut bilan sinxronlandi" : status === "syncing" ? "Yuklanmoqda…" : "Bulutga saqlanmadi"}</p>
       <nav className="mb-6 flex items-center gap-2 text-xs font-bold tracking-wide text-ink-soft/70">
         <button onClick={() => nav({ name: "home" })} className="transition-colors hover:text-terra">
           Bosh sahifa
@@ -393,13 +278,6 @@ export function Admin({ nav }: { nav: Nav }) {
           </h1>
         </div>
         <div className="flex items-center gap-4">
-          <button
-            onClick={() => setShowChangePwd(true)}
-            className="text-xs font-bold text-ink-soft transition-colors hover:text-terra"
-          >
-            Parolni o'zgartirish
-          </button>
-          <span className="text-sand">|</span>
           <button
             onClick={logout}
             className="text-xs font-extrabold tracking-[0.2em] text-terra uppercase hover:underline"
@@ -615,7 +493,7 @@ export function Admin({ nav }: { nav: Nav }) {
               >
                 {saved ? (
                   <>
-                    <IconCheck className="h-4 w-4" /> Saqlandi!
+                    <IconCheck className="h-4 w-4" /> Mahalliy saqlandi!
                   </>
                 ) : editingId != null ? (
                   <>
